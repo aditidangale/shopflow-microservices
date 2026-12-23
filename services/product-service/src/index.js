@@ -426,7 +426,7 @@ app.use((err, _req, res, _next) => {
   return res.status(500).json({ error: 'Internal server error.' });
 });
 
-const server = app.listen(PORT, '127.0.0.1', () => {
+const server = app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   console.log(`[product-service] listening on 127.0.0.1:${PORT}`);
 });
 

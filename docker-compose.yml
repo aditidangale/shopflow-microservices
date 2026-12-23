@@ -1,0 +1,125 @@
+name: shopflow
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
+    volumes:
+      - shopflow_pg_data:/var/lib/postgresql/data
+      - ./database/docker-init.sh:/docker-entrypoint-initdb.d/01-init-shopflow.sh:ro
+      - ./database/products_init.sql:/shopflow-sql/products_init.sql:ro
+      - ./database/orders_init.sql:/shopflow-sql/orders_init.sql:ro
+    networks:
+      - shopflow-internal-net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d products_db && pg_isready -U postgres -d orders_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - shopflow_redis_data:/data
+    networks:
+      - shopflow-internal-net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  product-service:
+    build:
+      context: ./services/product-service
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USERNAME:-aditidangale}/shopflow-product-service:${IMAGE_TAG:-1.1.0}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      PORT: 4001
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://product_svc_user:${PRODUCT_DB_PASSWORD}@postgres:5432/products_db
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH}
+      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN}
+    networks:
+      - shopflow-internal-net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+  order-service:
+    build:
+      context: ./services/order-service
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USERNAME:-aditidangale}/shopflow-order-service:${IMAGE_TAG:-1.1.0}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    environment:
+      PORT: 4002
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://order_svc_user:${ORDER_DB_PASSWORD}@postgres:5432/orders_db
+      PRODUCT_SERVICE_URL: http://product-service:4001
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN}
+    networks:
+      - shopflow-internal-net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USERNAME:-aditidangale}/shopflow-frontend:${IMAGE_TAG:-1.1.0}
+    restart: unless-stopped
+    depends_on:
+      product-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - shopflow-internal-net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+
+networks:
+  shopflow-internal-net:
+    driver: bridge
+
+volumes:
+  shopflow_pg_data:
+  shopflow_redis_data:
