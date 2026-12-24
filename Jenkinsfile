@@ -45,11 +45,14 @@ pipeline {
                         set -e
                         chmod -R a+rX "$WORKSPACE"
                         docker run --rm \
-                            --memory=512m \
+                            --memory=1024m \
+                            --memory-swap=1536m \
                             -e SONAR_HOST_URL="https://sonarcloud.io" \
                             -e SONAR_TOKEN="$SONAR_TOKEN" \
+                            -e SONAR_SCANNER_JAVA_OPTS="-Xms128m -Xmx512m" \
                             -v "$WORKSPACE:/usr/src" \
                             sonarsource/sonar-scanner-cli:latest \
+                            -Dsonar.javascript.node.maxspace=512 \
                             -Dsonar.qualitygate.wait=true \
                             -Dsonar.qualitygate.timeout=300
                     '''
