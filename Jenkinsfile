@@ -1,3 +1,4 @@
+cat > ~/shopflow/Jenkinsfile <<'EOF'
 pipeline {
     agent any
 
@@ -43,12 +44,11 @@ pipeline {
                 withCredentials([string(credentialsId: 'sonarcloud-token', variable: 'SONAR_TOKEN')]) {
                     sh '''
                         set -e
+                        chmod -R a+rX "$WORKSPACE"
                         docker run --rm \
-                            --user "$(id -u):$(id -g)" \
                             --memory=512m \
                             -e SONAR_HOST_URL="https://sonarcloud.io" \
                             -e SONAR_TOKEN="$SONAR_TOKEN" \
-                            -e SONAR_USER_HOME="/tmp/.sonar" \
                             -v "$WORKSPACE:/usr/src" \
                             sonarsource/sonar-scanner-cli:latest \
                             -Dsonar.qualitygate.wait=true \
@@ -141,3 +141,4 @@ pipeline {
         }
     }
 }
+EOF
