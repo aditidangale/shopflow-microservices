@@ -64,7 +64,7 @@ pipeline {
             steps {
                 sh '''
                     set -e
-                    docker compose --env-file "$DEPLOY_ENV" build frontend product-service order-service
+                    docker compose --env-file "$DEPLOY_ENV" build --pull frontend product-service order-service
                     docker images | grep "${DOCKERHUB_USER}/shopflow-"
                 '''
             }
